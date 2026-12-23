@@ -1,0 +1,2435 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador 3D y Plano 2D — Techo Cuatro Aguas (Tubos Permanentes)</title>
+  <!-- Three.js r128 + OrbitControls (compatible con apertura local file://) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #162032;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #2563eb;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --diag: #f97316;
+      --central: #3b82f6;
+      --interm: #10b981;
+      --horiz: #cbd5e1;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ================= HEADER Y 2 PESTAÑAS ================= */
+    header {
+      background: #0b1120;
+      border-bottom: 1px solid var(--border);
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      z-index: 20;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #2563eb, #38bdf8);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 15px;
+      color: #fff;
+      box-shadow: 0 2px 10px rgba(56, 189, 248, 0.35);
+    }
+
+    .brand h1 { font-size: 15px; font-weight: 700; }
+    .brand p  { font-size: 11px; color: var(--muted); }
+
+    .lock-pill {
+      display: inline-block;
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(16, 185, 129, 0.5);
+      color: #34d399;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-left: 8px;
+      vertical-align: middle;
+    }
+
+    .tabs {
+      display: flex;
+      background: var(--panel);
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      gap: 4px;
+    }
+
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 8px 18px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active {
+      background: var(--accent-2);
+      color: #fff;
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.45);
+    }
+
+    /* ================= LAYOUT ================= */
+    .workspace {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .sidebar {
+      width: 335px;
+      min-width: 295px;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+
+    .sidebar::-webkit-scrollbar,
+    .panel-2d-right::-webkit-scrollbar { width: 6px; }
+    .sidebar::-webkit-scrollbar-thumb,
+    .panel-2d-right::-webkit-scrollbar-thumb {
+      background: #475569;
+      border-radius: 3px;
+    }
+
+    .card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+    }
+
+    .card-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--accent);
+      font-weight: 700;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .control-group { margin-bottom: 11px; }
+    .control-group:last-child { margin-bottom: 0; }
+
+    .control-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 12px;
+      margin-bottom: 4px;
+    }
+
+    .val-badge {
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--accent);
+      font-size: 12.5px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+      height: 5px;
+    }
+
+    .range-hints {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    select, input[type="number"] {
+      width: 100%;
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 12px;
+      outline: none;
+    }
+
+    select:focus, input[type="number"]:focus { border-color: var(--accent); }
+
+    .check-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      padding: 5px 0;
+      color: #e2e8f0;
+      cursor: pointer;
+      gap: 8px;
+    }
+
+    .check-row input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      padding: 7px 8px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: center;
+    }
+
+    .btn:hover { border-color: var(--accent); background: #172554; }
+    .btn-success { background: #047857; border-color: #059669; color: #fff; }
+    .btn-success:hover { background: #065f46; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+
+    .kpi {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+    }
+
+    .kpi.full { grid-column: 1 / -1; }
+    .kpi-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+    .kpi-val { font-size: 13.5px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 10.5px; color: var(--muted); margin-top: 1px; }
+
+    .status-ok     { color: var(--ok);     border-color: rgba(16, 185, 129, 0.45); }
+    .status-warn   { color: var(--warn);   border-color: rgba(245, 158, 11, 0.5); }
+    .status-danger { color: var(--danger); border-color: rgba(239, 68, 68, 0.6); }
+
+    .info-note {
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 11px;
+      color: #cbd5e1;
+      line-height: 1.4;
+    }
+
+    /* ================= VIEWPORT ================= */
+    .content-area {
+      flex: 1;
+      position: relative;
+      min-width: 0;
+      display: flex;
+    }
+
+    .tab-pane {
+      display: none;
+      width: 100%;
+      height: 100%;
+      position: relative;
+    }
+
+    .tab-pane.active { display: flex; }
+
+    /* ================= TAB 1: VISTA 3D ================= */
+    #pane-3d {
+      flex-direction: column;
+      background: radial-gradient(circle at 50% 20%, #1e293b 0%, #0b1120 100%);
+    }
+
+    #canvas-3d-wrap {
+      flex: 1;
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .hud-overlay {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+      max-width: 325px;
+    }
+
+    .hud-box {
+      background: rgba(15, 23, 42, 0.86);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 9px;
+      padding: 9px 12px;
+      font-size: 11.5px;
+      pointer-events: auto;
+    }
+
+    .legend-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px 10px;
+      margin-top: 5px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+    }
+
+    .dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+
+    .cam-bar {
+      position: absolute;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 6px;
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(6px);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px;
+    }
+
+    .cam-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .cam-btn:hover { background: #1e293b; color: #fff; }
+
+    .selected-3d-toast {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      background: rgba(15, 23, 42, 0.93);
+      border: 1px solid var(--accent);
+      border-radius: 10px;
+      padding: 10px 13px;
+      width: 270px;
+      font-size: 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .selected-3d-toast h3 {
+      font-size: 13px;
+      color: var(--accent);
+      margin-bottom: 5px;
+    }
+
+    .selected-3d-toast .row {
+      display: flex;
+      justify-content: space-between;
+      padding: 2.5px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.16);
+    }
+
+    .selected-3d-toast .row:last-child { border-bottom: none; }
+
+    /* ================= TAB 2: VISTA 2D ================= */
+    #pane-2d {
+      display: none;
+      flex-direction: row;
+      background: #0b1120;
+    }
+
+    #pane-2d.active { display: flex; }
+
+    .canvas-2d-col {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      position: relative;
+    }
+
+    .toolbar-2d {
+      background: #111c30;
+      border-bottom: 1px solid var(--border);
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .mode-switch {
+      display: flex;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 3px;
+      gap: 3px;
+    }
+
+    .mode-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .mode-btn.active { background: var(--accent-2); color: #fff; }
+
+    .canvas-2d-wrap {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      background: #0a101d;
+    }
+
+    #canvas-2d { width: 100%; height: 100%; display: block; cursor: crosshair; }
+
+    .tooltip-2d {
+      position: absolute;
+      pointer-events: none;
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid var(--accent);
+      color: #fff;
+      padding: 6px 10px;
+      border-radius: 7px;
+      font-size: 11.5px;
+      display: none;
+      white-space: nowrap;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+      z-index: 10;
+    }
+
+    .panel-2d-right {
+      width: 375px;
+      min-width: 325px;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .spec-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .spec-box {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 9px;
+    }
+
+    .spec-box.full { grid-column: 1 / -1; }
+    .spec-box .lbl { font-size: 10px; color: var(--muted); }
+    .spec-box .v { font-size: 13.5px; font-weight: 700; margin-top: 2px; color: #fff; }
+    .spec-box .v.accent { color: var(--accent); }
+
+    .table-wrap {
+      max-height: 315px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      background: #0f172a;
+      color: var(--muted);
+      text-align: left;
+      padding: 7px 6px;
+      font-size: 10.5px;
+      border-bottom: 1px solid var(--border);
+      z-index: 2;
+    }
+
+    tbody td {
+      padding: 6px;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.55);
+    }
+
+    tbody tr { cursor: pointer; transition: background 0.12s; }
+    tbody tr:hover { background: rgba(56, 189, 248, 0.12); }
+    tbody tr.selected-row { background: rgba(37, 99, 235, 0.35); }
+
+    .badge-cat {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      margin-right: 5px;
+    }
+
+    .error-banner {
+      display: none;
+      position: absolute;
+      inset: 20px;
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid var(--danger);
+      border-radius: 12px;
+      padding: 24px;
+      place-items: center;
+      text-align: center;
+      z-index: 50;
+    }
+
+    @media (max-width: 1024px) {
+      body { height: auto; overflow: auto; }
+      .workspace { flex-direction: column; overflow: visible; }
+      .sidebar { width: 100%; border-right: none; border-bottom: 1px solid var(--border); }
+      .content-area { height: 78vh; min-height: 520px; }
+      #pane-2d.active { flex-direction: column; }
+      .panel-2d-right { width: 100%; border-left: none; border-top: 1px solid var(--border); max-height: 430px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ================= ENCABEZADO CON 2 PESTAÑAS ================= -->
+  <header>
+    <div class="brand">
+      <div class="brand-icon">4A</div>
+      <div>
+        <h1>
+          Techo a Cuatro Aguas — Simulador 3D y 2D
+          <span class="lock-pill">MEDIDAS DE TUBOS PERMANENTES</span>
+        </h1>
+        <p>Casa 10 × 10 m · Central 9.60 m · Diagonal 12.50 m · Intermedio 10.40 m · Calibre 16</p>
+      </div>
+    </div>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" id="btn-tab-3d" data-tab="3d">Vista 3D</button>
+      <button class="tab-btn" id="btn-tab-2d" data-tab="2d">Vista 2D del Techo</button>
+    </nav>
+  </header>
+
+  <div class="workspace">
+    <!-- ================= PANEL LATERAL ================= -->
+    <aside class="sidebar">
+
+      <!-- Controles 100% independientes de punta y muros -->
+      <div class="card">
+        <div class="card-title">
+          <span>Punta y Muros (Independientes)</span>
+          <span style="color:#34d399;">LIBRE</span>
+        </div>
+
+        <div class="control-group">
+          <div class="control-label">
+            <span>Altura de la punta (SOLA)</span>
+            <span class="val-badge" id="val-apex">8.31 m</span>
+          </div>
+          <input type="range" id="sl-apex" min="3.80" max="10.85" step="0.01" value="8.31" />
+          <div class="range-hints"><span id="hint-apex-min">3.80 m</span><span>No mueve los muros</span><span id="hint-apex-max">10.85 m</span></div>
+        </div>
+
+        <div class="control-group">
+          <div class="control-label">
+            <span>Altura de los muros (SOLA)</span>
+            <span class="val-badge" id="val-wall">3.00 m</span>
+          </div>
+          <input type="range" id="sl-wall" min="2.50" max="6.00" step="0.01" value="3.00" />
+          <div class="range-hints"><span>2.50 m</span><span>Muros 10 × 10 m</span><span>6.00 m</span></div>
+        </div>
+
+        <div class="control-group">
+          <div class="control-label"><span>Tipo de apoyo al mover la punta</span></div>
+          <select id="sel-support-mode">
+            <option value="eaveAtWall" selected>Alero a nivel del muro (sube solo la punta)</option>
+            <option value="pivotWall">Pivote directo en muro (sin parales, varía alero)</option>
+            <option value="rigid">Techo rígido 16×16 m (33.6° fijo sobre parales)</option>
+          </select>
+        </div>
+
+        <div class="btn-grid">
+          <button class="btn" id="btn-preset-excel">Plano Excel (33.6°)<br><small style="color:#94a3b8;">Muro 3 m · Punta 8.31 m</small></button>
+          <button class="btn" id="btn-preset-v4">Voladizo 4.00 m<br><small style="color:#94a3b8;">Muro 3 m · Punta 6.34 m</small></button>
+          <button class="btn" id="btn-preset-direct">Sin Parales (33.6°)<br><small style="color:#94a3b8;">Muro 4.99 m · Alero 3 m</small></button>
+          <button class="btn" id="btn-preset-pivot4">Pivote Muro 4.5 m<br><small style="color:#94a3b8;">Alero 3.0 m · 20.4°</small></button>
+        </div>
+      </div>
+
+      <!-- Resultados en tiempo real -->
+      <div class="card">
+        <div class="card-title">
+          <span>Resultados en Vivo</span>
+          <span id="badge-angle-match" style="color:#34d399;">PLANO 16×16</span>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi" id="kpi-eave-box">
+            <div class="kpi-label">Altura Alero al Piso</div>
+            <div class="kpi-val" id="kpi-eave">3.00 m</div>
+            <div class="kpi-sub" id="kpi-eave-msg">Cumple ≥ 3.00 m</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Inclinación Actual</div>
+            <div class="kpi-val" id="kpi-angle">33.56°</div>
+            <div class="kpi-sub" id="kpi-slope">Pendiente: 66.3%</div>
+          </div>
+          <div class="kpi" id="kpi-ov-box">
+            <div class="kpi-label">Voladizo Fuera Casa</div>
+            <div class="kpi-val" id="kpi-ov">3.00 m / lado</div>
+            <div class="kpi-sub" id="kpi-roof-size">Techo: 16.0 × 16.0 m</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Parales Esquinas</div>
+            <div class="kpi-val" id="kpi-post">1.99 m</div>
+            <div class="kpi-sub" id="kpi-post-sub">Sobre muros 3.00 m</div>
+          </div>
+          <div class="kpi full">
+            <div class="kpi-label">Tubería Permanente (Bloqueada al Excel)</div>
+            <div class="kpi-val" id="kpi-total-m">606.40 m → 102 tubos (6 m)</div>
+            <div class="kpi-sub" id="kpi-gutter-info">Canaleta actual: 64.0 m · 4 bajantes al drenaje</div>
+          </div>
+        </div>
+        <div class="info-note" id="note-perm" style="margin-top:9px;">
+          <b>Medidas permanentes:</b> los cortes de los tubos en la tabla y plano 2D están bloqueados permanentemente a tu Excel (<b>Central 9.60 m</b>, <b>Diag. 12.50 m</b>, <b>Interm. 10.40 m</b>, <b>H1–H12</b>).
+        </div>
+      </div>
+
+      <!-- Capas visuales 3D -->
+      <div class="card">
+        <div class="card-title"><span>Capas y Visibilidad (3D)</span></div>
+
+        <div class="control-group">
+          <div class="control-label">
+            <span>Opacidad de la casa (muros)</span>
+            <span class="val-badge" id="val-house-op">85%</span>
+          </div>
+          <input type="range" id="sl-house-op" min="0" max="100" step="1" value="85" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-label">
+            <span>Opacidad del tejado (cubierta)</span>
+            <span class="val-badge" id="val-roof-op">45%</span>
+          </div>
+          <input type="range" id="sl-roof-op" min="0" max="100" step="1" value="45" />
+        </div>
+
+        <label class="check-row">
+          <span>Mostrar canaleta y drenaje (4 bajantes)</span>
+          <input type="checkbox" id="chk-gutter" checked />
+        </label>
+        <label class="check-row">
+          <span>Mostrar cotas de altura en 3D</span>
+          <input type="checkbox" id="chk-labels" checked />
+        </label>
+        <label class="check-row">
+          <span>Mostrar referencia humana (1.78 m)</span>
+          <input type="checkbox" id="chk-person" checked />
+        </label>
+      </div>
+
+      <!-- Tabla permanente y perfil -->
+      <div class="card">
+        <div class="card-title"><span>Tubos Calibre 16 (Permanentes)</span></div>
+
+        <div class="control-group">
+          <div class="control-label"><span>Tabla permanente a consultar</span></div>
+          <select id="sel-table-mode">
+            <option value="excel" selected>Tu Excel exacto (606.40 m · +15 cm corte)</option>
+            <option value="exact">Geometría pura sin holgura (587.59 m)</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <div class="control-label"><span>Perfil visual 3D (Calibre 16 · 1.5 mm)</span></div>
+          <select id="sel-profile">
+            <option value="sq50" selected>Cuadrado 50 × 50 mm (2" × 2")</option>
+            <option value="rect80x40">Rectangular 80 × 40 mm</option>
+            <option value="round50">Redondo Ø 2" (50.8 mm)</option>
+          </select>
+        </div>
+
+        <label class="check-row">
+          <span>Realzar grosor visual en 3D (×1.6)</span>
+          <input type="checkbox" id="chk-thick" checked />
+        </label>
+
+        <div class="control-group" style="margin-top:6px;">
+          <div class="control-label"><span>Precio por tubo de 6 m (COP)</span></div>
+          <input type="number" id="inp-price" value="90000" step="1000" min="0" />
+        </div>
+      </div>
+
+    </aside>
+
+    <!-- ================= ÁREA PRINCIPAL (2 PESTAÑAS) ================= -->
+    <main class="content-area">
+
+      <!-- ============ PESTAÑA 1: VISTA 3D ============ -->
+      <section class="tab-pane active" id="pane-3d">
+        <div id="canvas-3d-wrap">
+          <div class="error-banner" id="three-error">
+            <div>
+              <h2 style="color:#ef4444; margin-bottom:8px;">No se pudo cargar Three.js</h2>
+              <p style="color:#cbd5e1; font-size:13px;">Verifica tu conexión a internet y recarga la página para descargar la librería 3D.</p>
+            </div>
+          </div>
+
+          <div class="hud-overlay">
+            <div class="hud-box">
+              <strong style="color:#38bdf8;">Tubos Permanentes (4 Caras = 16 incl. + 48 horiz.)</strong>
+              <div class="legend-list">
+                <div class="legend-item"><span class="dot" style="background:var(--diag);"></span>Diagonales: 12.50 m</div>
+                <div class="legend-item"><span class="dot" style="background:var(--central);"></span>Centrales: 9.60 m</div>
+                <div class="legend-item"><span class="dot" style="background:var(--interm);"></span>Intermedios: 10.40 m</div>
+                <div class="legend-item"><span class="dot" style="background:var(--horiz);"></span>Horiz. 1–12 (c/80 cm)</div>
+              </div>
+              <p style="font-size:10.5px; color:#94a3b8; margin-top:6px;">
+                Clic izq: rotar · Rueda: zoom · Clic der: desplazar · <b>Clic en un tubo: ver medida fija</b>.
+              </p>
+            </div>
+          </div>
+
+          <div class="selected-3d-toast" id="toast-3d">
+            <h3 id="t3d-name">Horizontal 1 — Fijo Cal. 16</h3>
+            <div id="t3d-body"></div>
+          </div>
+
+          <div class="cam-bar">
+            <button class="cam-btn" data-cam="iso">Isométrica</button>
+            <button class="cam-btn" data-cam="front">Frontal</button>
+            <button class="cam-btn" data-cam="under">Bajo Alero</button>
+            <button class="cam-btn" data-cam="top">Superior</button>
+            <button class="cam-btn" data-cam="inside">Interior</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ PESTAÑA 2: VISTA 2D DEL TECHO ============ -->
+      <section class="tab-pane" id="pane-2d">
+        <div class="canvas-2d-col">
+          <div class="toolbar-2d">
+            <div class="mode-switch">
+              <button class="mode-btn active" id="btn-2d-face">Una Cara (Verdadera Magnitud)</button>
+              <button class="mode-btn" id="btn-2d-plan">Planta Completa (4 Caras)</button>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <span style="font-size:11.5px; color:#34d399; font-weight:600;">Longitudes permanentes (no cambian)</span>
+              <button class="btn btn-success" id="btn-export-csv">Exportar Excel (.csv)</button>
+            </div>
+          </div>
+
+          <div class="canvas-2d-wrap" id="canvas-2d-wrap">
+            <canvas id="canvas-2d"></canvas>
+            <div class="tooltip-2d" id="tooltip-2d"></div>
+          </div>
+        </div>
+
+        <aside class="panel-2d-right">
+          <div class="card">
+            <div class="card-title">
+              <span>Pieza Seleccionada (Permanente)</span>
+              <span id="sel-badge" style="color:#fff;">Calibre 16</span>
+            </div>
+            <div id="sel-title" style="font-size:15px; font-weight:700; color:#38bdf8;">Horizontal 1</div>
+            <div id="sel-desc" style="font-size:11.5px; color:#94a3b8; margin-top:2px;"></div>
+            <div class="spec-grid" id="sel-specs"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>Despiece Permanente (Clic en fila)</span>
+              <span id="tbl-mode-lbl" style="color:#34d399;">Excel Fijo</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Sección / Tubo</th>
+                    <th>1 Cara</th>
+                    <th>Cant. Casa</th>
+                    <th>Total (m)</th>
+                  </tr>
+                </thead>
+                <tbody id="cut-tbody"></tbody>
+              </table>
+            </div>
+
+            <div class="spec-grid" style="margin-top:10px;">
+              <div class="spec-box">
+                <div class="lbl">Metraje Total Fijo</div>
+                <div class="v accent" id="sum-meters">606.40 m</div>
+              </div>
+              <div class="spec-box">
+                <div class="lbl">Tubos Comerciales (6 m)</div>
+                <div class="v" id="sum-tubes">102 tubos</div>
+              </div>
+              <div class="spec-box full">
+                <div class="lbl">Costo Estimado Tubería (COP)</div>
+                <div class="v" style="color:#10b981;" id="sum-cost">$9.180.000</div>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    /* =========================================================================
+       1. CONSTANTES PERMANENTES DE LOS TUBOS (NUNCA SE ALTERAN)
+       ========================================================================= */
+    const HOUSE_SIDE = 10.0;
+    const HALF_HOUSE = 5.0;
+    const BASE_ROOF_SIDE = 16.0;
+    const BASE_HALF_ROOF = 8.0;
+    const NUM_HORIZ = 12;
+
+    const L_CENTRAL        = 9.60;
+    const L_DIAGONAL_EXCEL = 12.50;
+    const L_DIAGONAL_EXACT = Math.sqrt(L_CENTRAL * L_CENTRAL + BASE_HALF_ROOF * BASE_HALF_ROOF); // 12.4964 m
+    const L_INTERMEDIO     = 10.40; // exacto
+
+    const TOTAL_RISE_BASE  = Math.sqrt(L_CENTRAL * L_CENTRAL - BASE_HALF_ROOF * BASE_HALF_ROOF); // 5.3066 m
+    const TAN_BASE         = TOTAL_RISE_BASE / BASE_HALF_ROOF;
+    const RISE_ABOVE_WALL_BASE = HALF_HOUSE * TAN_BASE; // 3.3166 m
+    const STEP_CENTRAL     = L_CENTRAL / NUM_HORIZ;        // 0.800 m
+    const STEP_INTERMEDIO  = L_INTERMEDIO / NUM_HORIZ;     // 0.867 m
+    const STEP_DIAGONAL    = L_DIAGONAL_EXACT / NUM_HORIZ; // 1.041 m
+
+    const PROFILES = {
+      sq50:      { label: 'Cuadrado 50 × 50 mm (Cal. 16)', type: 'box', w: 0.050, h: 0.050 },
+      rect80x40: { label: 'Rectangular 80 × 40 mm (Cal. 16)', type: 'box', w: 0.040, h: 0.080 },
+      round50:   { label: 'Redondo Ø 2" / 50.8 mm (Cal. 16)', type: 'cyl', r: 0.0254 }
+    };
+
+    const COLORS = {
+      diag:    0xf97316,
+      central: 0x3b82f6,
+      interm:  0x10b981,
+      horiz:   0xcbd5e1,
+      horiz1:  0x38bdf8,
+      select:  0xfacc15
+    };
+
+    const COLORS_HEX = {
+      diag:    '#f97316',
+      central: '#3b82f6',
+      interm:  '#10b981',
+      horiz:   '#cbd5e1',
+      horiz1:  '#38bdf8',
+      select:  '#facc15'
+    };
+
+    // Valores permanentes exactos de Libro1.xlsx
+    const EXCEL_HORIZ_HALF_CUT = [8.00, 7.65, 6.95, 6.15, 5.65, 4.85, 4.15, 3.65, 2.85, 2.15, 1.45, 0.85];
+    const EXCEL_HORIZ_FULL_CUT = [16.00, 15.30, 13.90, 12.30, 11.30, 9.70, 8.30, 7.30, 5.70, 4.30, 2.90, 1.70];
+
+    const FIXED_HORIZONTALS = Object.freeze(
+      Array.from({ length: NUM_HORIZ }, (_, idx) => {
+        const n = idx + 1;
+        const t = (NUM_HORIZ + 1 - n) / NUM_HORIZ;
+        const halfExact = BASE_HALF_ROOF * t;
+        const fullExact = 2 * halfExact;
+        const quarterExact = halfExact / 2;
+        return Object.freeze({
+          n,
+          key: `h_${n}`,
+          t,
+          distBaseCentral: (n - 1) * STEP_CENTRAL,
+          distApexCentral: L_CENTRAL - (n - 1) * STEP_CENTRAL,
+          distBaseDiag: (n - 1) * STEP_DIAGONAL,
+          halfExact,
+          fullExact,
+          quarterExact,
+          halfExcel: EXCEL_HORIZ_HALF_CUT[idx],
+          fullExcel: EXCEL_HORIZ_FULL_CUT[idx]
+        });
+      })
+    );
+
+    const FIXED_PARTS_BASE = Object.freeze([
+      {
+        key: 'central',
+        name: 'Central',
+        category: 'Inclinado (Vertical en plano)',
+        color: COLORS_HEX.central,
+        unitExcel: L_CENTRAL,
+        unitExact: L_CENTRAL,
+        qtyFace: 1,
+        qtyHouse: 4,
+        stepBetweenH: STEP_CENTRAL,
+        desc: 'Tubo permanente de 9.60 m que divide cada cara triangular en 2 triángulos rectángulos iguales.'
+      },
+      {
+        key: 'diag',
+        name: 'Diagonal (Limatesa)',
+        category: 'Inclinado (Esquina compartida)',
+        color: COLORS_HEX.diag,
+        unitExcel: L_DIAGONAL_EXCEL,
+        unitExact: L_DIAGONAL_EXACT,
+        qtyFace: 2,
+        qtyHouse: 4,
+        stepBetweenH: STEP_DIAGONAL,
+        desc: 'Tubo permanente de 12.50 m que une la punta con las esquinas exteriores pasando sobre las 4 esquinas de los muros.'
+      },
+      {
+        key: 'interm',
+        name: 'Intermedio',
+        category: 'Inclinado (Apoyo medio)',
+        color: COLORS_HEX.interm,
+        unitExcel: L_INTERMEDIO,
+        unitExact: L_INTERMEDIO,
+        qtyFace: 2,
+        qtyHouse: 8,
+        stepBetweenH: STEP_INTERMEDIO,
+        desc: 'Tubo permanente de 10.40 m desde la punta hasta la mitad de cada triángulo rectángulo (a 4.00 m del central).'
+      },
+      ...FIXED_HORIZONTALS.map(h => ({
+        key: h.key,
+        name: `Horizontal ${h.n}`,
+        category: h.n === 1 ? 'Horizontal Exterior (Alero)' : `Horizontal Nivel ${h.n}`,
+        color: h.n === 1 ? COLORS_HEX.horiz1 : COLORS_HEX.horiz,
+        level: h.n,
+        t: h.t,
+        unitExcel: h.fullExcel,
+        unitExact: h.fullExact,
+        halfExcel: h.halfExcel,
+        halfExact: h.halfExact,
+        quarterExact: h.quarterExact,
+        distBaseCentral: h.distBaseCentral,
+        distApexCentral: h.distApexCentral,
+        distBaseDiag: h.distBaseDiag,
+        qtyFace: 1,
+        qtyHouse: 4,
+        desc: h.n === 1
+          ? 'Línea exterior permanente de 16.00 m (8.00 m por triángulo rectángulo) donde va la canaleta.'
+          : `Correa horizontal permanente #${h.n}, fijada a ${h.distBaseCentral.toFixed(2)} m desde el borde exterior (paso 80 cm).`
+      }))
+    ]);
+
+    const FIXED_PARTS_MAP = {};
+    FIXED_PARTS_BASE.forEach(p => { FIXED_PARTS_MAP[p.key] = p; });
+
+    /* =========================================================================
+       2. ESTADO INTERACTIVO (PUNTA Y MUROS 100% INDEPENDIENTES)
+       ========================================================================= */
+    const state = {
+      activeTab: '3d',
+      mode2D: 'face',
+      supportMode: 'eaveAtWall', // 'eaveAtWall' | 'pivotWall' | 'rigid'
+      wallHeight: 3.00,
+      apexY: 3.00 + TOTAL_RISE_BASE, // 8.3066 m -> 33.56°, alero = 3.00 m, voladizo = 3.00 m
+      houseOpacity: 0.85,
+      roofOpacity: 0.45,
+      showGutter: true,
+      showLabels: true,
+      showPerson: true,
+      tableMode: 'excel',
+      profileKey: 'sq50',
+      enhanceThickness: true,
+      pricePerTube: 90000,
+      selectedKey: 'h_1',
+      hoveredKey2D: null
+    };
+
+    function getUnitLen(p) {
+      return state.tableMode === 'excel' ? p.unitExcel : p.unitExact;
+    }
+
+    function getHalfLen(p) {
+      return state.tableMode === 'excel' ? p.halfExcel : p.halfExact;
+    }
+
+    function getFixedTotals() {
+      let totalMeters = 0;
+      FIXED_PARTS_BASE.forEach(p => { totalMeters += getUnitLen(p) * p.qtyHouse; });
+      const tubes6m = Math.ceil(totalMeters / 6.0);
+      const totalCost = tubes6m * (Number(state.pricePerTube) || 0);
+      return { totalMeters, tubes6m, totalCost };
+    }
+
+    /**
+     * Calcula la postura 3D actual manteniendo MUROS y PUNTA completamente independientes.
+     * En modos 'eaveAtWall' y 'pivotWall', al mover la punta sola cambia el ángulo y el voladizo
+     * manteniendo fijo el largo inclinado Central = 9.60 m.
+     * Las medidas en la tabla/despiece (FIXED_PARTS_BASE) NUNCA se modifican.
+     */
+    function computePose3D() {
+      const Hw = state.wallHeight;
+      let minApex, maxApex, apexY, eaveY, totalRise, thetaRad, halfRoof, overhang, supportY, postHeight;
+
+      if (state.supportMode === 'eaveAtWall') {
+        // Borde exterior al nivel del muro (eaveY = Hw); SOLO la punta sube y baja
+        const maxRise = Math.sqrt(L_CENTRAL * L_CENTRAL - (HALF_HOUSE + 0.50) ** 2); // 7.868 m
+        minApex = Hw + 0.80;
+        maxApex = Hw + maxRise;
+        apexY = Math.max(minApex, Math.min(maxApex, state.apexY));
+        totalRise = apexY - Hw;
+        thetaRad = Math.asin(totalRise / L_CENTRAL);
+        halfRoof = L_CENTRAL * Math.cos(thetaRad);
+        overhang = halfRoof - HALF_HOUSE;
+        eaveY = Hw;
+        supportY = eaveY + overhang * Math.tan(thetaRad);
+        postHeight = Math.max(0, supportY - Hw);
+      } else if (state.supportMode === 'pivotWall') {
+        // Apoyo directo en las 4 esquinas de los muros (sin parales); SOLO la punta sube y baja
+        minApex = Hw + 0.50;
+        maxApex = Hw + 6.50;
+        apexY = Math.max(minApex, Math.min(maxApex, state.apexY));
+        const riseAboveWall = apexY - Hw;
+        thetaRad = Math.atan(riseAboveWall / HALF_HOUSE);
+        halfRoof = L_CENTRAL * Math.cos(thetaRad);
+        overhang = halfRoof - HALF_HOUSE;
+        totalRise = L_CENTRAL * Math.sin(thetaRad);
+        eaveY = apexY - totalRise;
+        supportY = Hw;
+        postHeight = 0;
+      } else {
+        // Pirámide rígida 16×16 m a 33.56° fijos; sube el techo en bloque sin mover los muros
+        minApex = Hw + RISE_ABOVE_WALL_BASE;
+        maxApex = minApex + 4.00;
+        apexY = Math.max(minApex, Math.min(maxApex, state.apexY));
+        totalRise = TOTAL_RISE_BASE;
+        thetaRad = Math.atan(TAN_BASE);
+        halfRoof = BASE_HALF_ROOF;
+        overhang = BASE_HALF_ROOF - HALF_HOUSE;
+        eaveY = apexY - totalRise;
+        supportY = eaveY + overhang * TAN_BASE;
+        postHeight = Math.max(0, supportY - Hw);
+      }
+
+      const thetaDeg = thetaRad * 180 / Math.PI;
+      const slopePct = Math.tan(thetaRad) * 100;
+      const roofSide = 2 * halfRoof;
+      const gutterPerim = 4 * roofSide;
+      const isExactBasePlan = Math.abs(thetaDeg - 33.557) < 0.35 && Math.abs(overhang - 3.0) < 0.05;
+
+      return {
+        Hw, apexY, eaveY, totalRise, thetaRad, thetaDeg, slopePct,
+        halfRoof, roofSide, overhang, supportY, postHeight,
+        gutterPerim, minApex, maxApex, isExactBasePlan
+      };
+    }
+
+    /* =========================================================================
+       3. ESCENA THREE.JS (VISTA 3D)
+       ========================================================================= */
+    let scene, camera, renderer, controls;
+    let houseGroup, structureGroup, roofCoverGroup, gutterGroup, postsGroup, labelsGroup, personGroup;
+    let roofTexture = null;
+    let raycaster, mouseNDC;
+    let pointerDownPos = { x: 0, y: 0 };
+    let tubeMeshes = [];
+    let threeReady = false;
+    let pose = null;
+
+    function createCorrugatedRoofTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#8b3a2b';
+      ctx.fillRect(0, 0, 512, 512);
+
+      const ribs = 32;
+      const step = 512 / ribs;
+      for (let i = 0; i < ribs; i++) {
+        const x = i * step;
+        const grad = ctx.createLinearGradient(x, 0, x + step, 0);
+        grad.addColorStop(0.0, '#6b281c');
+        grad.addColorStop(0.35, '#a84a38');
+        grad.addColorStop(0.55, '#bd5945');
+        grad.addColorStop(0.85, '#7c3022');
+        grad.addColorStop(1.0, '#5a2016');
+        ctx.fillStyle = grad;
+        ctx.fillRect(x, 0, step, 512);
+      }
+
+      ctx.strokeStyle = 'rgba(30, 10, 5, 0.28)';
+      ctx.lineWidth = 2;
+      for (let y = 0; y < 512; y += 42.66) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 1.5);
+      return tex;
+    }
+
+    function disposeGroup(group) {
+      while (group.children.length > 0) {
+        const obj = group.children[0];
+        group.remove(obj);
+        obj.traverse(child => {
+          if (child.geometry) child.geometry.dispose();
+          if (child.material) {
+            if (Array.isArray(child.material)) {
+              child.material.forEach(m => {
+                if (m.map && m.map !== roofTexture) m.map.dispose();
+                m.dispose();
+              });
+            } else {
+              if (child.material.map && child.material.map !== roofTexture) child.material.map.dispose();
+              child.material.dispose();
+            }
+          }
+        });
+      }
+    }
+
+    function init3D() {
+      if (typeof THREE === 'undefined') {
+        document.getElementById('three-error').style.display = 'grid';
+        return;
+      }
+
+      const wrap = document.getElementById('canvas-3d-wrap');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0f172a);
+      scene.fog = new THREE.Fog(0x0f172a, 38, 95);
+
+      camera = new THREE.PerspectiveCamera(45, wrap.clientWidth / Math.max(1, wrap.clientHeight), 0.1, 200);
+      camera.position.set(17, 12.5, 19);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      wrap.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.target.set(0, 3.8, 0);
+      controls.minDistance = 4;
+      controls.maxDistance = 55;
+      controls.maxPolarAngle = Math.PI * 0.53;
+
+      scene.add(new THREE.HemisphereLight(0xe0f2fe, 0x334155, 0.85));
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.95);
+      dirLight.position.set(18, 28, 16);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.set(2048, 2048);
+      dirLight.shadow.camera.near = 2;
+      dirLight.shadow.camera.far = 75;
+      const d = 18;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      dirLight.shadow.bias = -0.0005;
+      scene.add(dirLight);
+
+      const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.35);
+      fillLight.position.set(-16, 10, -14);
+      scene.add(fillLight);
+
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(120, 120),
+        new THREE.MeshStandardMaterial({ color: 0x162032, roughness: 0.95, metalness: 0.05 })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      const grid = new THREE.GridHelper(28, 28, 0x475569, 0x1e293b);
+      grid.position.y = 0.005;
+      scene.add(grid);
+
+      const slab = new THREE.Mesh(
+        new THREE.BoxGeometry(10.4, 0.12, 10.4),
+        new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.9 })
+      );
+      slab.position.y = 0.06;
+      slab.receiveShadow = true;
+      scene.add(slab);
+
+      roofTexture = createCorrugatedRoofTexture();
+
+      houseGroup     = new THREE.Group();
+      structureGroup = new THREE.Group();
+      roofCoverGroup = new THREE.Group();
+      gutterGroup    = new THREE.Group();
+      postsGroup     = new THREE.Group();
+      labelsGroup    = new THREE.Group();
+      personGroup    = new THREE.Group();
+
+      scene.add(houseGroup, structureGroup, roofCoverGroup, gutterGroup, postsGroup, labelsGroup, personGroup);
+      buildPersonReference();
+
+      raycaster = new THREE.Raycaster();
+      mouseNDC = new THREE.Vector2();
+
+      renderer.domElement.addEventListener('pointerdown', e => {
+        pointerDownPos.x = e.clientX;
+        pointerDownPos.y = e.clientY;
+      });
+
+      renderer.domElement.addEventListener('pointerup', e => {
+        if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 6) return;
+        const rect = renderer.domElement.getBoundingClientRect();
+        mouseNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        mouseNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(mouseNDC, camera);
+        const hits = raycaster.intersectObjects(tubeMeshes, false);
+        if (hits.length > 0 && hits[0].object.userData.partKey) {
+          state.selectedKey = hits[0].object.userData.partKey;
+          highlight3DSelection();
+          updateSelectionUI();
+          if (state.activeTab === '2d') render2D();
+        }
+      });
+
+      threeReady = true;
+      animate3D();
+    }
+
+    function buildPersonReference() {
+      disposeGroup(personGroup);
+      const mat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.5, metalness: 0.1 });
+      const legs  = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.85, 12), mat); legs.position.y = 0.425;
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.13, 0.65, 12), mat); torso.position.y = 1.175;
+      const head  = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 14), mat); head.position.y = 1.655;
+      personGroup.add(legs, torso, head);
+      personGroup.position.set(2.2, 0, 6.6);
+      personGroup.traverse(c => { if (c.isMesh) c.castShadow = true; });
+    }
+
+    function createTubeMesh(p1, p2, partKey, baseColorHex, extraScale = 1.0) {
+      const dir = new THREE.Vector3().subVectors(p2, p1);
+      const len = dir.length();
+      if (len < 0.001) return null;
+
+      const prof = PROFILES[state.profileKey];
+      const mult = (state.enhanceThickness ? 1.6 : 1.0) * extraScale;
+      const geo = prof.type === 'cyl'
+        ? new THREE.CylinderGeometry(prof.r * mult, prof.r * mult, len, 10)
+        : new THREE.BoxGeometry(prof.w * mult, len, prof.h * mult);
+
+      const isSel = (state.selectedKey === partKey);
+      const mat = new THREE.MeshStandardMaterial({
+        color: isSel ? COLORS.select : baseColorHex,
+        roughness: 0.35,
+        metalness: 0.65,
+        emissive: isSel ? 0x713f12 : 0x000000,
+        emissiveIntensity: isSel ? 0.55 : 0
+      });
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.addVectors(p1, p2).multiplyScalar(0.5);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.userData = { partKey, baseColor: baseColorHex };
+      tubeMeshes.push(mesh);
+      return mesh;
+    }
+
+    function createTextSprite(text, bgColor = 'rgba(15,23,42,0.9)', borderColor = '#38bdf8') {
+      const c = document.createElement('canvas');
+      c.width = 340;
+      c.height = 84;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bgColor;
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 4;
+      roundRect(ctx, 6, 6, c.width - 12, c.height - 12, 14);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 28px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, c.width / 2, c.height / 2 + 1);
+
+      const tex = new THREE.CanvasTexture(c);
+      const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(2.95, 0.74, 1);
+      sprite.renderOrder = 999;
+      return sprite;
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function rebuild3D() {
+      if (!threeReady || !pose) return;
+      disposeGroup(houseGroup);
+      disposeGroup(structureGroup);
+      disposeGroup(roofCoverGroup);
+      disposeGroup(gutterGroup);
+      disposeGroup(postsGroup);
+      disposeGroup(labelsGroup);
+      tubeMeshes = [];
+
+      const v = pose;
+      const R = v.halfRoof;
+      const apex = new THREE.Vector3(0, v.apexY, 0);
+
+      // ---------------- A. CASA (4 MUROS 10 × 10 m) ----------------
+      const wallThick = 0.22;
+      const houseOp = state.houseOpacity;
+      const wallMat = new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        roughness: 0.85,
+        metalness: 0.05,
+        transparent: houseOp < 0.99,
+        opacity: houseOp,
+        depthWrite: houseOp > 0.85
+      });
+
+      const wFront = new THREE.Mesh(new THREE.BoxGeometry(HOUSE_SIDE, v.Hw, wallThick), wallMat);
+      wFront.position.set(0, v.Hw / 2, HALF_HOUSE - wallThick / 2);
+      const wBack = new THREE.Mesh(new THREE.BoxGeometry(HOUSE_SIDE, v.Hw, wallThick), wallMat);
+      wBack.position.set(0, v.Hw / 2, -HALF_HOUSE + wallThick / 2);
+      const wLeft = new THREE.Mesh(new THREE.BoxGeometry(wallThick, v.Hw, HOUSE_SIDE - 2 * wallThick), wallMat);
+      wLeft.position.set(-HALF_HOUSE + wallThick / 2, v.Hw / 2, 0);
+      const wRight = new THREE.Mesh(new THREE.BoxGeometry(wallThick, v.Hw, HOUSE_SIDE - 2 * wallThick), wallMat);
+      wRight.position.set(HALF_HOUSE - wallThick / 2, v.Hw / 2, 0);
+
+      const trimMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, transparent: houseOp < 0.99, opacity: houseOp });
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.2, metalness: 0.3, transparent: true, opacity: houseOp * 0.55 });
+
+      const doorH = Math.min(2.10, v.Hw - 0.25);
+      const door = new THREE.Mesh(new THREE.BoxGeometry(1.05, doorH, 0.05), trimMat);
+      door.position.set(0, doorH / 2 + 0.06, HALF_HOUSE + 0.01);
+
+      const win1 = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.1, 0.05), glassMat);
+      win1.position.set(-2.9, Math.min(1.65, v.Hw - 0.7), HALF_HOUSE + 0.01);
+      const win2 = win1.clone();
+      win2.position.x = 2.9;
+
+      const beamMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.7, transparent: houseOp < 0.99, opacity: houseOp });
+      const rimF = new THREE.Mesh(new THREE.BoxGeometry(HOUSE_SIDE + 0.04, 0.16, 0.26), beamMat);
+      rimF.position.set(0, v.Hw - 0.08, HALF_HOUSE - 0.11);
+      const rimB = rimF.clone(); rimB.position.z = -HALF_HOUSE + 0.11;
+      const rimL = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, HOUSE_SIDE + 0.04), beamMat);
+      rimL.position.set(-HALF_HOUSE + 0.11, v.Hw - 0.08, 0);
+      const rimR = rimL.clone(); rimR.position.x = HALF_HOUSE - 0.11;
+
+      houseGroup.add(wFront, wBack, wLeft, wRight, door, win1, win2, rimF, rimB, rimL, rimR);
+      houseGroup.visible = houseOp > 0.01;
+      houseGroup.traverse(c => {
+        if (c.isMesh) { c.castShadow = houseOp > 0.25; c.receiveShadow = true; }
+      });
+
+      // ---------------- B. PLACAS DE APOYO Y PARALES EN LAS 4 ESQUINAS ----------------
+      const plateMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4, metalness: 0.7 });
+      const postMat  = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.4, metalness: 0.65 });
+      [[-HALF_HOUSE, -HALF_HOUSE], [HALF_HOUSE, -HALF_HOUSE], [HALF_HOUSE, HALF_HOUSE], [-HALF_HOUSE, HALF_HOUSE]].forEach(([cx, cz]) => {
+        const basePlate = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.08, 0.36), plateMat);
+        basePlate.position.set(cx, v.Hw + 0.02, cz);
+        postsGroup.add(basePlate);
+
+        if (v.postHeight > 0.03) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, v.postHeight, 0.14), postMat);
+          post.position.set(cx, v.Hw + v.postHeight / 2, cz);
+          post.castShadow = true;
+          postsGroup.add(post);
+
+          const topPlate = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.07, 0.28), plateMat);
+          topPlate.position.set(cx, v.supportY - 0.02, cz);
+          postsGroup.add(topPlate);
+        }
+      });
+
+      // ---------------- C. ESTRUCTURA EN TUBOS (16 INCLINADOS + 48 HORIZ.) ----------------
+      const eaveCorners = [
+        new THREE.Vector3(-R, v.eaveY,  R),
+        new THREE.Vector3( R, v.eaveY,  R),
+        new THREE.Vector3( R, v.eaveY, -R),
+        new THREE.Vector3(-R, v.eaveY, -R)
+      ];
+
+      eaveCorners.forEach(c => {
+        const m = createTubeMesh(apex, c, 'diag', COLORS.diag, 1.15);
+        if (m) structureGroup.add(m);
+      });
+
+      const cap = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.16, 0.22, 0.14, 8),
+        new THREE.MeshStandardMaterial({ color: 0xf97316, metalness: 0.7, roughness: 0.35 })
+      );
+      cap.position.copy(apex);
+      structureGroup.add(cap);
+
+      const faces = [
+        [eaveCorners[0], eaveCorners[1]],
+        [eaveCorners[1], eaveCorners[2]],
+        [eaveCorners[2], eaveCorners[3]],
+        [eaveCorners[3], eaveCorners[0]]
+      ];
+
+      faces.forEach(([cL, cR]) => {
+        const mid = new THREE.Vector3().lerpVectors(cL, cR, 0.5);
+        const q1  = new THREE.Vector3().lerpVectors(cL, cR, 0.25);
+        const q3  = new THREE.Vector3().lerpVectors(cL, cR, 0.75);
+
+        structureGroup.add(createTubeMesh(apex, mid, 'central', COLORS.central, 1.05));
+        structureGroup.add(createTubeMesh(apex, q1,  'interm',  COLORS.interm,  1.0));
+        structureGroup.add(createTubeMesh(apex, q3,  'interm',  COLORS.interm,  1.0));
+
+        FIXED_HORIZONTALS.forEach(h => {
+          const pL = new THREE.Vector3().lerpVectors(apex, cL, h.t);
+          const pR = new THREE.Vector3().lerpVectors(apex, cR, h.t);
+          const col = (h.n === 1) ? COLORS.horiz1 : COLORS.horiz;
+          structureGroup.add(createTubeMesh(pL, pR, h.key, col, h.n === 1 ? 1.05 : 0.92));
+        });
+      });
+
+      // ---------------- D. TEJADO / CUBIERTA DESVANECIBLE ----------------
+      const roofOp = state.roofOpacity;
+      if (roofOp > 0.01) {
+        const roofMat = new THREE.MeshStandardMaterial({
+          map: roofTexture,
+          color: 0xffffff,
+          roughness: 0.65,
+          metalness: 0.18,
+          side: THREE.DoubleSide,
+          transparent: roofOp < 0.99,
+          opacity: roofOp,
+          depthWrite: roofOp > 0.85
+        });
+
+        const offsetDist = 0.075;
+        faces.forEach(([cL, cR]) => {
+          const vL = new THREE.Vector3().subVectors(cL, apex);
+          const vR = new THREE.Vector3().subVectors(cR, apex);
+          const normal = new THREE.Vector3().crossVectors(vL, vR).normalize();
+
+          const aO = apex.clone().addScaledVector(normal, offsetDist);
+          const lO = cL.clone().addScaledVector(normal, offsetDist);
+          const rO = cR.clone().addScaledVector(normal, offsetDist);
+
+          const bGeo = new THREE.BufferGeometry();
+          bGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+            aO.x, aO.y, aO.z,
+            lO.x, lO.y, lO.z,
+            rO.x, rO.y, rO.z
+          ]), 3));
+          bGeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0.5, 1.0, 0.0, 0.0, 1.0, 0.0]), 2));
+          bGeo.computeVertexNormals();
+
+          const panel = new THREE.Mesh(bGeo, roofMat);
+          panel.castShadow = roofOp > 0.35;
+          panel.receiveShadow = true;
+          roofCoverGroup.add(panel);
+        });
+
+        const ridgeMat = new THREE.MeshStandardMaterial({
+          color: 0x5a2016,
+          roughness: 0.55,
+          metalness: 0.25,
+          transparent: roofOp < 0.99,
+          opacity: roofOp
+        });
+        eaveCorners.forEach(corner => {
+          const aUp = apex.clone().add(new THREE.Vector3(0, 0.10, 0));
+          const cUp = corner.clone().add(new THREE.Vector3(0, 0.10, 0));
+          const dir = new THREE.Vector3().subVectors(cUp, aUp);
+          const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, dir.length(), 6), ridgeMat);
+          ridge.position.addVectors(aUp, cUp).multiplyScalar(0.5);
+          ridge.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+          roofCoverGroup.add(ridge);
+        });
+      }
+      roofCoverGroup.visible = roofOp > 0.01;
+
+      // ---------------- E. CANALETA PERIMETRAL Y 4 BAJANTES ----------------
+      if (state.showGutter) {
+        const gutterMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.35, metalness: 0.72 });
+        const pipeMat   = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.4, metalness: 0.55 });
+        const grateMat  = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85, metalness: 0.3 });
+
+        const gR = R + 0.11;
+        const gY = v.eaveY - 0.03;
+        const gW = 0.16, gH = 0.12, gT = 0.02;
+        const gLen = 2 * gR + gW;
+
+        [
+          { pos: [0, gY,  gR], rotY: 0 },
+          { pos: [0, gY, -gR], rotY: Math.PI },
+          { pos: [ gR, gY, 0], rotY: Math.PI / 2 },
+          { pos: [-gR, gY, 0], rotY: -Math.PI / 2 }
+        ].forEach(s => {
+          const sg = new THREE.Group();
+          const bot   = new THREE.Mesh(new THREE.BoxGeometry(gLen, gT, gW), gutterMat); bot.position.set(0, -gH / 2, 0);
+          const outer = new THREE.Mesh(new THREE.BoxGeometry(gLen, gH, gT), gutterMat); outer.position.set(0, 0, gW / 2 - gT / 2);
+          const inner = new THREE.Mesh(new THREE.BoxGeometry(gLen, gH * 0.85, gT), gutterMat); inner.position.set(0, -gH * 0.075, -gW / 2 + gT / 2);
+          sg.add(bot, outer, inner);
+          sg.position.set(...s.pos);
+          sg.rotation.y = s.rotY;
+          gutterGroup.add(sg);
+        });
+
+        const addPipeSeg = (a, b, radius = 0.05) => {
+          const d = new THREE.Vector3().subVectors(b, a);
+          const l = d.length();
+          if (l < 0.02) return;
+          const m = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, l, 10), pipeMat);
+          m.position.addVectors(a, b).multiplyScalar(0.5);
+          m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+          m.castShadow = true;
+          gutterGroup.add(m);
+        };
+
+        [
+          [-gR,  gR, -HALF_HOUSE - 0.08,  HALF_HOUSE + 0.08],
+          [ gR,  gR,  HALF_HOUSE + 0.08,  HALF_HOUSE + 0.08],
+          [ gR, -gR,  HALF_HOUSE + 0.08, -HALF_HOUSE - 0.08],
+          [-gR, -gR, -HALF_HOUSE - 0.08, -HALF_HOUSE - 0.08]
+        ].forEach(([gx, gz, wx, wz]) => {
+          const funnel = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.05, 0.14, 10), gutterMat);
+          funnel.position.set(gx, gY - 0.13, gz);
+          gutterGroup.add(funnel);
+
+          const pStart = new THREE.Vector3(gx, gY - 0.18, gz);
+          if (gY > 0.55) {
+            const elbowY = Math.max(0.28, gY - 0.42);
+            const pElbow = new THREE.Vector3(wx, elbowY, wz);
+            const pFloor = new THREE.Vector3(wx, 0.06, wz);
+
+            addPipeSeg(pStart, pElbow, 0.048);
+            const joint = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 10), gutterMat);
+            joint.position.copy(pElbow);
+            gutterGroup.add(joint);
+
+            addPipeSeg(pElbow, pFloor, 0.052);
+
+            const box = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 0.46), grateMat);
+            box.position.set(wx, 0.04, wz);
+            const grate = new THREE.Mesh(
+              new THREE.BoxGeometry(0.36, 0.02, 0.36),
+              new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.3, metalness: 0.6 })
+            );
+            grate.position.set(wx, 0.085, wz);
+            gutterGroup.add(box, grate);
+          } else {
+            addPipeSeg(pStart, new THREE.Vector3(gx, 0.05, gz), 0.05);
+            const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.42), grateMat);
+            box.position.set(gx, 0.04, gz);
+            gutterGroup.add(box);
+          }
+        });
+      }
+
+      // ---------------- F. COTAS VISUALES 3D ----------------
+      if (state.showLabels) {
+        const eaveOk = v.eaveY >= 2.995;
+        const eaveCol = eaveOk ? '#10b981' : (v.eaveY >= 2.2 ? '#f59e0b' : '#ef4444');
+
+        const lineGeo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(R + 0.55, 0, R + 0.55),
+          new THREE.Vector3(R + 0.55, Math.max(0, v.eaveY), R + 0.55)
+        ]);
+        labelsGroup.add(new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: eaveOk ? 0x10b981 : 0xef4444 })));
+
+        const spAlero = createTextSprite(`Alero: ${v.eaveY.toFixed(2)} m`, 'rgba(15,23,42,0.9)', eaveCol);
+        spAlero.position.set(R + 1.25, Math.max(0.65, v.eaveY / 2), R + 1.25);
+        labelsGroup.add(spAlero);
+
+        const spApex = createTextSprite(`Punta: ${v.apexY.toFixed(2)} m (${v.thetaDeg.toFixed(1)}°)`, 'rgba(15,23,42,0.9)', '#f97316');
+        spApex.position.set(0, v.apexY + 0.75, 0);
+        labelsGroup.add(spApex);
+
+        const wallTxt = v.postHeight > 0.03
+          ? `Muro: ${v.Hw.toFixed(2)} m (+${v.postHeight.toFixed(2)} m)`
+          : `Muro: ${v.Hw.toFixed(2)} m`;
+        const spWall = createTextSprite(wallTxt, 'rgba(15,23,42,0.9)', '#38bdf8');
+        spWall.position.set(-HALF_HOUSE - 1.2, v.Hw + 0.35, HALF_HOUSE + 0.65);
+        labelsGroup.add(spWall);
+      }
+
+      personGroup.visible = state.showPerson;
+      personGroup.position.set(2.2, 0, HALF_HOUSE + Math.max(0.9, Math.min(v.overhang * 0.55, 2.3)));
+    }
+
+    function highlight3DSelection() {
+      tubeMeshes.forEach(mesh => {
+        const isSel = (mesh.userData.partKey === state.selectedKey);
+        mesh.material.color.setHex(isSel ? COLORS.select : mesh.userData.baseColor);
+        mesh.material.emissive.setHex(isSel ? 0x713f12 : 0x000000);
+        mesh.material.emissiveIntensity = isSel ? 0.55 : 0;
+      });
+    }
+
+    function setCameraView(preset) {
+      if (!threeReady || !pose) return;
+      const v = pose;
+      const cy = Math.max(2.5, (v.Hw + v.apexY) * 0.45);
+      if (preset === 'iso') {
+        camera.position.set(17, Math.max(10, v.apexY + 4), 19);
+        controls.target.set(0, cy, 0);
+      } else if (preset === 'front') {
+        camera.position.set(0, cy + 0.5, 24);
+        controls.target.set(0, cy, 0);
+      } else if (preset === 'under') {
+        camera.position.set(9.5, Math.max(1.3, v.eaveY - 0.6), 11.5);
+        controls.target.set(0, v.Hw + 0.9, 0);
+      } else if (preset === 'top') {
+        camera.position.set(0.01, v.apexY + 21, 0.01);
+        controls.target.set(0, v.eaveY, 0);
+      } else if (preset === 'inside') {
+        camera.position.set(3.2, Math.min(2.0, v.Hw - 0.6), 3.2);
+        controls.target.set(0, v.apexY - 1.0, 0);
+      }
+      controls.update();
+    }
+
+    function onResize3D() {
+      if (!threeReady) return;
+      const wrap = document.getElementById('canvas-3d-wrap');
+      const w = wrap.clientWidth, h = wrap.clientHeight;
+      if (w > 0 && h > 0) {
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      }
+    }
+
+    function animate3D() {
+      requestAnimationFrame(animate3D);
+      if (state.activeTab === '3d' && threeReady) {
+        controls.update();
+        renderer.render(scene, camera);
+      }
+    }
+
+    /* =========================================================================
+       4. PLANO 2D INTERACTIVO DEL TECHO (MEDIDAS PERMANENTES)
+       ========================================================================= */
+    const canvas2D = document.getElementById('canvas-2d');
+    const ctx2D = canvas2D.getContext('2d');
+    const tooltip2D = document.getElementById('tooltip-2d');
+    let hitSegments2D = [];
+
+    function distToSegment(px, py, x1, y1, x2, y2) {
+      const dx = x2 - x1, dy = y2 - y1;
+      const l2 = dx * dx + dy * dy;
+      if (l2 === 0) return Math.hypot(px - x1, py - y1);
+      const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / l2));
+      return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+    }
+
+    function render2D() {
+      const wrap = document.getElementById('canvas-2d-wrap');
+      const cw = wrap.clientWidth, ch = wrap.clientHeight;
+      if (cw <= 0 || ch <= 0) return;
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas2D.width = Math.floor(cw * dpr);
+      canvas2D.height = Math.floor(ch * dpr);
+      ctx2D.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      ctx2D.fillStyle = '#0a101d';
+      ctx2D.fillRect(0, 0, cw, ch);
+
+      ctx2D.strokeStyle = 'rgba(51, 65, 85, 0.25)';
+      ctx2D.lineWidth = 1;
+      for (let x = 0; x < cw; x += 32) { ctx2D.beginPath(); ctx2D.moveTo(x, 0); ctx2D.lineTo(x, ch); ctx2D.stroke(); }
+      for (let y = 0; y < ch; y += 32) { ctx2D.beginPath(); ctx2D.moveTo(0, y); ctx2D.lineTo(cw, y); ctx2D.stroke(); }
+
+      hitSegments2D = [];
+      if (state.mode2D === 'face') draw2DFaceTrueScale(cw, ch);
+      else draw2DTopPlan(cw, ch);
+    }
+
+    function draw2DFaceTrueScale(cw, ch) {
+      const padX = 92, padTop = 58, padBot = 78;
+      const availW = Math.max(100, cw - padX * 2);
+      const availH = Math.max(100, ch - padTop - padBot);
+      const scale = Math.min(availW / BASE_ROOF_SIDE, availH / L_CENTRAL);
+
+      const cx = cw / 2;
+      const topY = padTop + (availH - L_CENTRAL * scale) / 2;
+      const toX = xM => cx + xM * scale;
+      const toY = yM => topY + yM * scale;
+
+      const apex = { x: toX(0), y: toY(0) };
+      const bL   = { x: toX(-BASE_HALF_ROOF), y: toY(L_CENTRAL) };
+      const bR   = { x: toX( BASE_HALF_ROOF), y: toY(L_CENTRAL) };
+      const bC   = { x: toX(0), y: toY(L_CENTRAL) };
+      const bQ1  = { x: toX(-BASE_HALF_ROOF / 2), y: toY(L_CENTRAL) };
+      const bQ3  = { x: toX( BASE_HALF_ROOF / 2), y: toY(L_CENTRAL) };
+
+      ctx2D.beginPath();
+      ctx2D.moveTo(apex.x, apex.y); ctx2D.lineTo(bL.x, bL.y); ctx2D.lineTo(bR.x, bR.y); ctx2D.closePath();
+      ctx2D.fillStyle = 'rgba(30, 41, 59, 0.55)';
+      ctx2D.fill();
+
+      const tWall = HALF_HOUSE / BASE_HALF_ROOF;
+      const wallY = toY(L_CENTRAL * tWall);
+      const wallXL = toX(-HALF_HOUSE);
+      const wallXR = toX( HALF_HOUSE);
+
+      ctx2D.beginPath();
+      ctx2D.moveTo(wallXL, wallY); ctx2D.lineTo(wallXR, wallY); ctx2D.lineTo(bR.x, bR.y); ctx2D.lineTo(bL.x, bL.y); ctx2D.closePath();
+      ctx2D.fillStyle = 'rgba(56, 189, 248, 0.08)';
+      ctx2D.fill();
+
+      ctx2D.save();
+      ctx2D.setLineDash([7, 5]);
+      ctx2D.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+      ctx2D.lineWidth = 1.6;
+      ctx2D.beginPath(); ctx2D.moveTo(wallXL, wallY); ctx2D.lineTo(wallXR, wallY); ctx2D.stroke();
+      ctx2D.restore();
+
+      ctx2D.fillStyle = 'rgba(56, 189, 248, 0.88)';
+      ctx2D.font = '600 11px Segoe UI, sans-serif';
+      ctx2D.textAlign = 'left';
+      ctx2D.fillText('Muro 10 m · Alero base = 3.60 m inclinado', wallXR + 8, wallY + 4);
+
+      FIXED_HORIZONTALS.forEach(h => {
+        const p = FIXED_PARTS_MAP[h.key];
+        const y = toY(L_CENTRAL * h.t);
+        const x1 = toX(-h.halfExact);
+        const x2 = toX( h.halfExact);
+        const isSel = state.selectedKey === h.key;
+        const isHov = state.hoveredKey2D === h.key;
+
+        ctx2D.save();
+        ctx2D.strokeStyle = isSel ? COLORS_HEX.select : (isHov ? '#ffffff' : (h.n === 1 ? COLORS_HEX.horiz1 : COLORS_HEX.horiz));
+        ctx2D.lineWidth = isSel ? 4.5 : (isHov ? 3.5 : (h.n === 1 ? 3 : 2));
+        if (isSel) { ctx2D.shadowColor = COLORS_HEX.select; ctx2D.shadowBlur = 10; }
+        ctx2D.beginPath(); ctx2D.moveTo(x1, y); ctx2D.lineTo(x2, y); ctx2D.stroke();
+        ctx2D.restore();
+
+        ctx2D.fillStyle = isSel ? COLORS_HEX.select : '#94a3b8';
+        ctx2D.font = isSel ? 'bold 11.5px Segoe UI, sans-serif' : '10.5px Segoe UI, sans-serif';
+        ctx2D.textAlign = 'right';
+        ctx2D.fillText(`H${h.n}`, x1 - 7, y + 3.5);
+
+        if (isSel || h.n === 1 || h.n === 4 || h.n === 7 || h.n === 10 || h.n === 12) {
+          ctx2D.textAlign = 'left';
+          ctx2D.fillStyle = isSel ? COLORS_HEX.select : '#cbd5e1';
+          ctx2D.fillText(`${getUnitLen(p).toFixed(2)} m`, x2 + 7, y + 3.5);
+        }
+
+        hitSegments2D.push({ x1, y1: y, x2, y2: y, partKey: h.key });
+      });
+
+      [
+        { p1: apex, p2: bL,  key: 'diag',    col: COLORS_HEX.diag },
+        { p1: apex, p2: bR,  key: 'diag',    col: COLORS_HEX.diag },
+        { p1: apex, p2: bQ1, key: 'interm',  col: COLORS_HEX.interm },
+        { p1: apex, p2: bQ3, key: 'interm',  col: COLORS_HEX.interm },
+        { p1: apex, p2: bC,  key: 'central', col: COLORS_HEX.central }
+      ].forEach(item => {
+        const isSel = state.selectedKey === item.key;
+        const isHov = state.hoveredKey2D === item.key;
+        ctx2D.save();
+        ctx2D.strokeStyle = isSel ? COLORS_HEX.select : (isHov ? '#ffffff' : item.col);
+        ctx2D.lineWidth = isSel ? 5 : (isHov ? 4 : 3);
+        if (isSel) { ctx2D.shadowColor = COLORS_HEX.select; ctx2D.shadowBlur = 12; }
+        ctx2D.beginPath(); ctx2D.moveTo(item.p1.x, item.p1.y); ctx2D.lineTo(item.p2.x, item.p2.y); ctx2D.stroke();
+        ctx2D.restore();
+
+        hitSegments2D.push({ x1: item.p1.x, y1: item.p1.y, x2: item.p2.x, y2: item.p2.y, partKey: item.key });
+      });
+
+      const dLen = getUnitLen(FIXED_PARTS_MAP.diag).toFixed(2);
+      ctx2D.font = 'bold 11px Segoe UI, sans-serif';
+      ctx2D.textAlign = 'center';
+      ctx2D.fillStyle = COLORS_HEX.diag;
+      ctx2D.fillText(`Diagonal (${dLen} m)`, bL.x, bL.y + 22);
+      ctx2D.fillText(`Diagonal (${dLen} m)`, bR.x, bR.y + 22);
+      ctx2D.fillStyle = COLORS_HEX.interm;
+      ctx2D.fillText('Interm. (10.40 m)', bQ1.x, bQ1.y + 22);
+      ctx2D.fillText('Interm. (10.40 m)', bQ3.x, bQ3.y + 22);
+      ctx2D.fillStyle = COLORS_HEX.central;
+      ctx2D.fillText('Central (9.60 m)', bC.x, bC.y + 22);
+
+      const dimY = bL.y + 44;
+      ctx2D.strokeStyle = '#64748b';
+      ctx2D.lineWidth = 1.2;
+      ctx2D.beginPath();
+      ctx2D.moveTo(bL.x, dimY); ctx2D.lineTo(bR.x, dimY);
+      ctx2D.moveTo(bL.x, dimY - 5); ctx2D.lineTo(bL.x, dimY + 5);
+      ctx2D.moveTo(bC.x, dimY - 5); ctx2D.lineTo(bC.x, dimY + 5);
+      ctx2D.moveTo(bR.x, dimY - 5); ctx2D.lineTo(bR.x, dimY + 5);
+      ctx2D.stroke();
+
+      ctx2D.fillStyle = '#e2e8f0';
+      ctx2D.font = '600 11.5px Segoe UI, sans-serif';
+      ctx2D.fillText('Media base: 8.00 m', (bL.x + bC.x) / 2, dimY + 16);
+      ctx2D.fillText('Media base: 8.00 m  (Base completa fija: 16.00 m)', (bC.x + bR.x) / 2, dimY + 16);
+
+      ctx2D.fillStyle = '#f8fafc';
+      ctx2D.font = 'bold 13px Segoe UI, sans-serif';
+      ctx2D.fillText('PLANO PERMANENTE EN VERDADERA MAGNITUD (1 CARA) — Medidas fijas · Paso 80 cm', cw / 2, 26);
+
+      const p = FIXED_PARTS_MAP[state.selectedKey];
+      if (p) {
+        let px = cw / 2, py = 60;
+        if (p.key === 'central') { px = bC.x; py = (apex.y + bC.y) * 0.52; }
+        else if (p.key === 'diag') { px = (apex.x + bR.x) * 0.52; py = (apex.y + bR.y) * 0.52; }
+        else if (p.key === 'interm') { px = (apex.x + bQ3.x) * 0.55; py = (apex.y + bQ3.y) * 0.55; }
+        else if (p.level) { px = toX(0); py = toY(L_CENTRAL * p.t) - 18; }
+
+        const txt = p.level
+          ? `${p.name}: ${getUnitLen(p).toFixed(2)} m (½ cara: ${getHalfLen(p).toFixed(2)} m)`
+          : `${p.name}: ${getUnitLen(p).toFixed(2)} m (Fijo)`;
+
+        ctx2D.save();
+        ctx2D.font = 'bold 12px Segoe UI, sans-serif';
+        const tw = ctx2D.measureText(txt).width + 20, th = 26;
+        const rx = Math.max(10, Math.min(cw - tw - 10, px - tw / 2));
+        const ry = Math.max(38, Math.min(ch - th - 10, py - th / 2));
+        ctx2D.fillStyle = 'rgba(15, 23, 42, 0.94)';
+        ctx2D.strokeStyle = COLORS_HEX.select;
+        ctx2D.lineWidth = 2;
+        roundRect(ctx2D, rx, ry, tw, th, 7);
+        ctx2D.fill(); ctx2D.stroke();
+        ctx2D.fillStyle = COLORS_HEX.select;
+        ctx2D.textAlign = 'center';
+        ctx2D.textBaseline = 'middle';
+        ctx2D.fillText(txt, rx + tw / 2, ry + th / 2 + 0.5);
+        ctx2D.restore();
+      }
+    }
+
+    function draw2DTopPlan(cw, ch) {
+      const pad = 68;
+      const avail = Math.max(120, Math.min(cw - pad * 2, ch - pad * 2));
+      const scale = avail / BASE_ROOF_SIDE;
+      const cx = cw / 2, cy = ch / 2 + 8;
+      const toX = xM => cx + xM * scale;
+      const toY = zM => cy + zM * scale;
+
+      if (state.showGutter) {
+        ctx2D.strokeStyle = '#64748b';
+        ctx2D.lineWidth = 4;
+        ctx2D.strokeRect(toX(-BASE_HALF_ROOF) - 5, toY(-BASE_HALF_ROOF) - 5, BASE_ROOF_SIDE * scale + 10, BASE_ROOF_SIDE * scale + 10);
+      }
+
+      FIXED_HORIZONTALS.forEach(h => {
+        const s = BASE_HALF_ROOF * h.t;
+        const isSel = state.selectedKey === h.key;
+        const isHov = state.hoveredKey2D === h.key;
+        const pts = [[toX(-s), toY(-s)], [toX(s), toY(-s)], [toX(s), toY(s)], [toX(-s), toY(s)]];
+
+        ctx2D.save();
+        ctx2D.strokeStyle = isSel ? COLORS_HEX.select : (isHov ? '#ffffff' : (h.n === 1 ? COLORS_HEX.horiz1 : COLORS_HEX.horiz));
+        ctx2D.lineWidth = isSel ? 4 : (isHov ? 3 : (h.n === 1 ? 2.6 : 1.5));
+        if (isSel) { ctx2D.shadowColor = COLORS_HEX.select; ctx2D.shadowBlur = 9; }
+        ctx2D.beginPath();
+        ctx2D.moveTo(pts[0][0], pts[0][1]);
+        for (let k = 1; k < 4; k++) ctx2D.lineTo(pts[k][0], pts[k][1]);
+        ctx2D.closePath();
+        ctx2D.stroke();
+        ctx2D.restore();
+
+        for (let k = 0; k < 4; k++) {
+          const pA = pts[k], pB = pts[(k + 1) % 4];
+          hitSegments2D.push({ x1: pA[0], y1: pA[1], x2: pB[0], y2: pB[1], partKey: h.key });
+        }
+      });
+
+      ctx2D.save();
+      ctx2D.setLineDash([7, 5]);
+      ctx2D.strokeStyle = '#38bdf8';
+      ctx2D.lineWidth = 2;
+      ctx2D.fillStyle = 'rgba(56, 189, 248, 0.08)';
+      ctx2D.fillRect(toX(-HALF_HOUSE), toY(-HALF_HOUSE), HOUSE_SIDE * scale, HOUSE_SIDE * scale);
+      ctx2D.strokeRect(toX(-HALF_HOUSE), toY(-HALF_HOUSE), HOUSE_SIDE * scale, HOUSE_SIDE * scale);
+      ctx2D.restore();
+
+      const center = { x: toX(0), y: toY(0) };
+      [
+        { x: -BASE_HALF_ROOF, y: -BASE_HALF_ROOF, key: 'diag', col: COLORS_HEX.diag },
+        { x:  BASE_HALF_ROOF, y: -BASE_HALF_ROOF, key: 'diag', col: COLORS_HEX.diag },
+        { x:  BASE_HALF_ROOF, y:  BASE_HALF_ROOF, key: 'diag', col: COLORS_HEX.diag },
+        { x: -BASE_HALF_ROOF, y:  BASE_HALF_ROOF, key: 'diag', col: COLORS_HEX.diag },
+        { x:  0, y: -BASE_HALF_ROOF, key: 'central', col: COLORS_HEX.central },
+        { x:  BASE_HALF_ROOF, y:  0, key: 'central', col: COLORS_HEX.central },
+        { x:  0, y:  BASE_HALF_ROOF, key: 'central', col: COLORS_HEX.central },
+        { x: -BASE_HALF_ROOF, y:  0, key: 'central', col: COLORS_HEX.central },
+        { x: -4, y: -BASE_HALF_ROOF, key: 'interm', col: COLORS_HEX.interm },
+        { x:  4, y: -BASE_HALF_ROOF, key: 'interm', col: COLORS_HEX.interm },
+        { x:  BASE_HALF_ROOF, y: -4, key: 'interm', col: COLORS_HEX.interm },
+        { x:  BASE_HALF_ROOF, y:  4, key: 'interm', col: COLORS_HEX.interm },
+        { x:  4, y:  BASE_HALF_ROOF, key: 'interm', col: COLORS_HEX.interm },
+        { x: -4, y:  BASE_HALF_ROOF, key: 'interm', col: COLORS_HEX.interm },
+        { x: -BASE_HALF_ROOF, y:  4, key: 'interm', col: COLORS_HEX.interm },
+        { x: -BASE_HALF_ROOF, y: -4, key: 'interm', col: COLORS_HEX.interm }
+      ].forEach(r => {
+        const tx = toX(r.x), ty = toY(r.y);
+        const isSel = state.selectedKey === r.key;
+        const isHov = state.hoveredKey2D === r.key;
+        ctx2D.save();
+        ctx2D.strokeStyle = isSel ? COLORS_HEX.select : (isHov ? '#ffffff' : r.col);
+        ctx2D.lineWidth = isSel ? 4.5 : (isHov ? 3.5 : 2.5);
+        if (isSel) { ctx2D.shadowColor = COLORS_HEX.select; ctx2D.shadowBlur = 10; }
+        ctx2D.beginPath(); ctx2D.moveTo(center.x, center.y); ctx2D.lineTo(tx, ty); ctx2D.stroke();
+        ctx2D.restore();
+
+        hitSegments2D.push({ x1: center.x, y1: center.y, x2: tx, y2: ty, partKey: r.key });
+      });
+
+      [[-5, -5], [5, -5], [5, 5], [-5, 5]].forEach(([x, y]) => {
+        ctx2D.fillStyle = '#f97316';
+        ctx2D.beginPath(); ctx2D.arc(toX(x), toY(y), 5, 0, Math.PI * 2); ctx2D.fill();
+      });
+
+      ctx2D.fillStyle = '#f8fafc';
+      ctx2D.font = 'bold 13px Segoe UI, sans-serif';
+      ctx2D.textAlign = 'center';
+      ctx2D.fillText('PLANTA COMPLETA PERMANENTE (16.0 × 16.0 m) · Casa 10 × 10 m · Medidas fijas', cw / 2, 26);
+      ctx2D.fillStyle = '#38bdf8';
+      ctx2D.font = '600 11px Segoe UI, sans-serif';
+      ctx2D.fillText('Muros 10 × 10 m (4 esquinas de apoyo)', cx, toY(-HALF_HOUSE) - 8);
+      ctx2D.fillStyle = '#94a3b8';
+      ctx2D.fillText('Haz clic en cualquier tubo para consultar su longitud real permanente.', cw / 2, ch - 16);
+    }
+
+    function findHit2D(mx, my) {
+      let best = null, bestD = 13;
+      for (const s of hitSegments2D) {
+        const d = distToSegment(mx, my, s.x1, s.y1, s.x2, s.y2);
+        if (d < bestD) { bestD = d; best = s; }
+      }
+      return best;
+    }
+
+    canvas2D.addEventListener('mousemove', e => {
+      const rect = canvas2D.getBoundingClientRect();
+      const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      const hit = findHit2D(mx, my);
+      const newKey = hit ? hit.partKey : null;
+      if (newKey !== state.hoveredKey2D) {
+        state.hoveredKey2D = newKey;
+        render2D();
+      }
+      if (hit) {
+        const p = FIXED_PARTS_MAP[hit.partKey];
+        canvas2D.style.cursor = 'pointer';
+        tooltip2D.style.display = 'block';
+        tooltip2D.style.left = Math.min(rect.width - 220, mx + 14) + 'px';
+        tooltip2D.style.top  = Math.max(10, my - 36) + 'px';
+        tooltip2D.innerHTML = p.level
+          ? `<b>${p.name}</b> · Fijo 1 cara: <b>${getUnitLen(p).toFixed(2)} m</b> (½: ${getHalfLen(p).toFixed(2)} m)`
+          : `<b>${p.name}</b> · Longitud fija: <b>${getUnitLen(p).toFixed(2)} m</b>`;
+      } else {
+        canvas2D.style.cursor = 'crosshair';
+        tooltip2D.style.display = 'none';
+      }
+    });
+
+    canvas2D.addEventListener('mouseleave', () => {
+      state.hoveredKey2D = null;
+      tooltip2D.style.display = 'none';
+      render2D();
+    });
+
+    canvas2D.addEventListener('click', e => {
+      const rect = canvas2D.getBoundingClientRect();
+      const hit = findHit2D(e.clientX - rect.left, e.clientY - rect.top);
+      if (hit) {
+        state.selectedKey = hit.partKey;
+        highlight3DSelection();
+        updateSelectionUI();
+        render2D();
+      }
+    });
+
+    /* =========================================================================
+       5. INTERFAZ, TABLA PERMANENTE Y EXPORTACIÓN EXCEL (.CSV)
+       ========================================================================= */
+    function formatCOP(val) {
+      return '$' + Math.round(val).toLocaleString('es-CO');
+    }
+
+    function updateUI() {
+      const v = pose;
+      const totals = getFixedTotals();
+
+      const slWall = document.getElementById('sl-wall');
+      const slApex = document.getElementById('sl-apex');
+      slWall.value = v.Hw.toFixed(2);
+      slApex.min = v.minApex.toFixed(2);
+      slApex.max = v.maxApex.toFixed(2);
+      slApex.value = v.apexY.toFixed(2);
+      document.getElementById('hint-apex-min').textContent = `${v.minApex.toFixed(2)} m`;
+      document.getElementById('hint-apex-max').textContent = `${v.maxApex.toFixed(2)} m`;
+
+      document.getElementById('val-wall').textContent = `${v.Hw.toFixed(2)} m`;
+      document.getElementById('val-apex').textContent = `${v.apexY.toFixed(2)} m`;
+
+      // Estado Alero
+      const eaveBox = document.getElementById('kpi-eave-box');
+      const eaveVal = document.getElementById('kpi-eave');
+      const eaveMsg = document.getElementById('kpi-eave-msg');
+      eaveVal.textContent = `${v.eaveY.toFixed(2)} m`;
+      eaveBox.classList.remove('status-ok', 'status-warn', 'status-danger');
+      if (v.eaveY >= 2.995) {
+        eaveBox.classList.add('status-ok');
+        eaveMsg.textContent = 'Cumple altura ≥ 3.00 m';
+      } else if (v.eaveY >= 2.20) {
+        eaveBox.classList.add('status-warn');
+        eaveMsg.textContent = 'Menor a 3.00 m';
+      } else {
+        eaveBox.classList.add('status-danger');
+        eaveMsg.textContent = '¡Muy bajo! Sube muros';
+      }
+
+      // Estado Voladizo (rango 3.0 a 4.0 m)
+      const ovBox = document.getElementById('kpi-ov-box');
+      ovBox.classList.remove('status-ok', 'status-warn', 'status-danger');
+      if (v.overhang >= 2.98 && v.overhang <= 4.02) ovBox.classList.add('status-ok');
+      else ovBox.classList.add('status-warn');
+
+      document.getElementById('kpi-angle').textContent = `${v.thetaDeg.toFixed(2)}°`;
+      document.getElementById('kpi-slope').textContent = `Pendiente: ${v.slopePct.toFixed(1)}%`;
+      document.getElementById('kpi-ov').textContent = `${v.overhang.toFixed(2)} m / lado`;
+      document.getElementById('kpi-roof-size').textContent = `Techo: ${v.roofSide.toFixed(1)} × ${v.roofSide.toFixed(1)} m`;
+      document.getElementById('kpi-post').textContent = `${v.postHeight.toFixed(2)} m`;
+      document.getElementById('kpi-post-sub').textContent = v.postHeight > 0.03
+        ? `Sobre muros de ${v.Hw.toFixed(2)} m`
+        : 'Apoyo directo en muro';
+
+      document.getElementById('kpi-total-m').textContent = `${totals.totalMeters.toFixed(2)} m → ${totals.tubes6m} tubos (6 m)`;
+      document.getElementById('kpi-gutter-info').textContent = `Canaleta actual: ${v.gutterPerim.toFixed(1)} m · 4 bajantes al drenaje`;
+
+      const badge = document.getElementById('badge-angle-match');
+      if (v.isExactBasePlan) {
+        badge.textContent = 'PLANO 16×16';
+        badge.style.color = '#34d399';
+      } else {
+        badge.textContent = `ÁNGULO ${v.thetaDeg.toFixed(1)}°`;
+        badge.style.color = '#f59e0b';
+      }
+
+      document.getElementById('sum-meters').textContent  = `${totals.totalMeters.toFixed(2)} m`;
+      document.getElementById('sum-tubes').textContent   = `${totals.tubes6m} tubos`;
+      document.getElementById('sum-cost').textContent    = formatCOP(totals.totalCost);
+      document.getElementById('tbl-mode-lbl').textContent = state.tableMode === 'excel' ? 'Excel Fijo' : 'Exacto Fijo';
+
+      // Tabla de despiece permanente
+      const tbody = document.getElementById('cut-tbody');
+      tbody.innerHTML = '';
+      FIXED_PARTS_BASE.forEach(p => {
+        const unit = getUnitLen(p);
+        const tot = unit * p.qtyHouse;
+        const tr = document.createElement('tr');
+        if (p.key === state.selectedKey) tr.classList.add('selected-row');
+        tr.innerHTML = `
+          <td><span class="badge-cat" style="background:${p.color};"></span>${p.name}</td>
+          <td><b>${unit.toFixed(2)} m</b></td>
+          <td>${p.qtyHouse}</td>
+          <td>${tot.toFixed(2)}</td>
+        `;
+        tr.addEventListener('click', () => {
+          state.selectedKey = p.key;
+          highlight3DSelection();
+          updateSelectionUI();
+          render2D();
+        });
+        tbody.appendChild(tr);
+      });
+
+      updateSelectionUI();
+    }
+
+    function updateSelectionUI() {
+      const p = FIXED_PARTS_MAP[state.selectedKey];
+      if (!p || !pose) return;
+      const v = pose;
+      const unit = getUnitLen(p);
+      const totHouse = unit * p.qtyHouse;
+
+      document.getElementById('sel-title').textContent = `${p.name} (Permanente)`;
+      document.getElementById('sel-desc').textContent  = p.desc;
+      document.getElementById('sel-badge').textContent = PROFILES[state.profileKey].label.split('(')[0].trim();
+
+      const specs = document.getElementById('sel-specs');
+      if (p.level) {
+        const yFloor = v.apexY - v.totalRise * p.t;
+        const half = getHalfLen(p);
+        specs.innerHTML = `
+          <div class="spec-box">
+            <div class="lbl">Largo Fijo (1 Cara)</div>
+            <div class="v accent">${unit.toFixed(2)} m</div>
+          </div>
+          <div class="spec-box">
+            <div class="lbl">Media Cara (Triáng. Rect.)</div>
+            <div class="v">${half.toFixed(2)} m</div>
+          </div>
+          <div class="spec-box">
+            <div class="lbl">Geométrico Exacto (1 Cara)</div>
+            <div class="v">${p.unitExact.toFixed(2)} m</div>
+          </div>
+          <div class="spec-box">
+            <div class="lbl">Tramo 1/4 Exacto</div>
+            <div class="v">${p.quarterExact.toFixed(2)} m</div>
+          </div>
+          <div class="spec-box">
+            <div class="lbl">Dist. Borde (Central)</div>
+            <div class="v">${p.distBaseCentral.toFixed(2)} m</div>
+          </div>
+          <div class="spec-box">
+            <div class="lbl">Altura Actual al Piso</div>
+            <div class="v">${yFloor.toFixed(2)} m</div>
+          </div>
+          <div class="spec-box full">
+            <div class="lbl">Total Fijo Toda la Casa (4 Caras)</div>
+            <div class="v" style="color:#10b981;">${totHouse.toFixed(2)} m</div>
+          </div>
+        `;
+      } else {
+        specs.innerHTML = `
+          <div class="spec-box">
+            <div class="lbl">Longitud Permanente</div>
+            <div class="v accent">${unit.toFixed(2)} m</div>
+          </div>
+          <div class="spec-box">
+            <div class="lbl">Paso entre Horizontales</div>
+            <div class="v">${(p.stepBetweenH * 100).toFixed(1)} cm</div>
+          </div>
+          <div class="spec-box">
+            <div class="lbl">Cantidad (1 Cara / Casa)</div>
+            <div class="v">${p.qtyFace} / ${p.qtyHouse} uds</div>
+          </div>
+          <div class="spec-box">
+            <div class="lbl">Total Toda la Casa</div>
+            <div class="v" style="color:#10b981;">${totHouse.toFixed(2)} m</div>
+          </div>
+          <div class="spec-box full">
+            <div class="lbl">Tubos de 6 m para esta sección</div>
+            <div class="v">${(totHouse / 6).toFixed(2)} tubos (≈ ${Math.ceil(totHouse / 6)} uds)</div>
+          </div>
+        `;
+      }
+
+      document.getElementById('t3d-name').textContent = `${p.name} — Fijo Cal. 16`;
+      const t3dBody = document.getElementById('t3d-body');
+      if (p.level) {
+        const yFloor = v.apexY - v.totalRise * p.t;
+        t3dBody.innerHTML = `
+          <div class="row"><span>Largo 1 cara (fijo):</span><b>${unit.toFixed(2)} m</b></div>
+          <div class="row"><span>Media cara (½):</span><b>${getHalfLen(p).toFixed(2)} m</b></div>
+          <div class="row"><span>Tramo 1/4 exacto:</span><b>${p.quarterExact.toFixed(2)} m</b></div>
+          <div class="row"><span>Altura actual al piso:</span><b>${yFloor.toFixed(2)} m</b></div>
+          <div class="row"><span>Total 4 caras:</span><b style="color:#10b981;">${totHouse.toFixed(2)} m</b></div>
+        `;
+      } else {
+        t3dBody.innerHTML = `
+          <div class="row"><span>Longitud fija:</span><b>${unit.toFixed(2)} m</b></div>
+          <div class="row"><span>Paso entre horiz.:</span><b>${(p.stepBetweenH * 100).toFixed(1)} cm</b></div>
+          <div class="row"><span>Cant. en casa:</span><b>${p.qtyHouse} tubos</b></div>
+          <div class="row"><span>Total 4 caras:</span><b style="color:#10b981;">${totHouse.toFixed(2)} m</b></div>
+        `;
+      }
+
+      const rows = document.querySelectorAll('#cut-tbody tr');
+      FIXED_PARTS_BASE.forEach((item, idx) => {
+        if (rows[idx]) rows[idx].classList.toggle('selected-row', item.key === state.selectedKey);
+      });
+    }
+
+    function exportCSV() {
+      const v = pose;
+      const totals = getFixedTotals();
+      const sep = ';';
+      const lines = [
+        ['TECHO A CUATRO AGUAS — MEDIDAS PERMANENTES', 'VALOR', 'UNIDAD'].join(sep),
+        ['Casa', '10 x 10', 'm'].join(sep),
+        ['Altura de muros', v.Hw.toFixed(2), 'm'].join(sep),
+        ['Altura de punta al piso', v.apexY.toFixed(2), 'm'].join(sep),
+        ['Altura de alero al piso', v.eaveY.toFixed(2), 'm'].join(sep),
+        ['Inclinación actual', `${v.thetaDeg.toFixed(2)}° (${v.slopePct.toFixed(1)}%)`, ''].join(sep),
+        ['Voladizo actual', v.overhang.toFixed(2), 'm'].join(sep),
+        ['Parales en 4 esquinas', v.postHeight.toFixed(2), 'm'].join(sep),
+        ['Tabla de tubos permanente', state.tableMode === 'excel' ? 'Excel (con +15 cm corte)' : 'Geométrica exacta', ''].join(sep),
+        '',
+        ['Sección / Pieza', 'Categoría', 'Largo Fijo 1 Cara (m)', 'Media Cara (m)', 'Exacto 1 Cara (m)', 'Cant. Casa', 'Total Casa (m)', 'Calibre'].join(sep)
+      ];
+
+      FIXED_PARTS_BASE.forEach(p => {
+        const u = getUnitLen(p);
+        lines.push([
+          p.name,
+          p.category,
+          u.toFixed(2),
+          p.level ? getHalfLen(p).toFixed(2) : '-',
+          p.unitExact.toFixed(3),
+          p.qtyHouse,
+          (u * p.qtyHouse).toFixed(2),
+          16
+        ].join(sep));
+      });
+
+      lines.push('');
+      lines.push(['TOTAL METROS TODA LA CASA (PERMANENTE)', '', '', '', '', '', totals.totalMeters.toFixed(2), 'm'].join(sep));
+      lines.push(['CANTIDAD TUBOS COMERCIALES (6 m)', '', '', '', '', '', totals.tubes6m, 'tubos'].join(sep));
+      lines.push(['VALOR ESTIMADO TUBERÍA (COP)', '', '', '', '', '', totals.totalCost, 'COP'].join(sep));
+
+      const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `techo_tubos_permanentes_${state.tableMode}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    /* =========================================================================
+       6. EVENTOS (PUNTA Y MUROS NUNCA SE ARRASTRAN ENTRE SÍ)
+       ========================================================================= */
+    function refreshAll() {
+      pose = computePose3D();
+      state.apexY = pose.apexY;
+      updateUI();
+      rebuild3D();
+      if (state.activeTab === '2d') render2D();
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        state.activeTab = target;
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+        document.getElementById('pane-3d').classList.toggle('active', target === '3d');
+        document.getElementById('pane-2d').classList.toggle('active', target === '2d');
+        if (target === '3d') setTimeout(onResize3D, 30);
+        else setTimeout(render2D, 30);
+      });
+    });
+
+    // SOLO cambia la punta del techo (JAMÁS modifica state.wallHeight)
+    document.getElementById('sl-apex').addEventListener('input', e => {
+      state.apexY = parseFloat(e.target.value);
+      refreshAll();
+    });
+
+    // SOLO cambia la altura de los muros (mantiene la punta quieta salvo que el muro la alcance)
+    document.getElementById('sl-wall').addEventListener('input', e => {
+      state.wallHeight = parseFloat(e.target.value);
+      refreshAll();
+    });
+
+    document.getElementById('sel-support-mode').addEventListener('change', e => {
+      state.supportMode = e.target.value;
+      refreshAll();
+    });
+
+    // Presets
+    document.getElementById('btn-preset-excel').addEventListener('click', () => {
+      state.supportMode = 'eaveAtWall';
+      document.getElementById('sel-support-mode').value = 'eaveAtWall';
+      state.wallHeight = 3.00;
+      state.apexY = 3.00 + TOTAL_RISE_BASE; // 8.31 m -> 33.56°, voladizo 3.00 m
+      refreshAll();
+    });
+
+    document.getElementById('btn-preset-v4').addEventListener('click', () => {
+      state.supportMode = 'eaveAtWall';
+      document.getElementById('sel-support-mode').value = 'eaveAtWall';
+      state.wallHeight = 3.00;
+      state.apexY = 3.00 + Math.sqrt(L_CENTRAL * L_CENTRAL - 9.0 * 9.0); // 6.34 m -> 20.36°, voladizo 4.00 m
+      refreshAll();
+    });
+
+    document.getElementById('btn-preset-direct').addEventListener('click', () => {
+      state.supportMode = 'pivotWall';
+      document.getElementById('sel-support-mode').value = 'pivotWall';
+      state.wallHeight = 4.99;
+      state.apexY = 4.99 + RISE_ABOVE_WALL_BASE; // 8.31 m -> 33.56°, alero 3.00 m sin parales
+      refreshAll();
+    });
+
+    document.getElementById('btn-preset-pivot4').addEventListener('click', () => {
+      state.supportMode = 'pivotWall';
+      document.getElementById('sel-support-mode').value = 'pivotWall';
+      state.wallHeight = 4.50;
+      state.apexY = 6.36; // 20.4°, voladizo 4.00 m, alero 3.01 m sin parales
+      refreshAll();
+    });
+
+    // Capas visuales
+    document.getElementById('sl-house-op').addEventListener('input', e => {
+      const val = parseInt(e.target.value, 10);
+      state.houseOpacity = val / 100;
+      document.getElementById('val-house-op').textContent = `${val}%`;
+      rebuild3D();
+    });
+
+    document.getElementById('sl-roof-op').addEventListener('input', e => {
+      const val = parseInt(e.target.value, 10);
+      state.roofOpacity = val / 100;
+      document.getElementById('val-roof-op').textContent = `${val}%`;
+      rebuild3D();
+    });
+
+    document.getElementById('chk-gutter').addEventListener('change', e => {
+      state.showGutter = e.target.checked;
+      rebuild3D();
+      if (state.activeTab === '2d') render2D();
+    });
+
+    document.getElementById('chk-labels').addEventListener('change', e => {
+      state.showLabels = e.target.checked;
+      rebuild3D();
+    });
+
+    document.getElementById('chk-person').addEventListener('change', e => {
+      state.showPerson = e.target.checked;
+      if (personGroup) personGroup.visible = state.showPerson;
+    });
+
+    document.getElementById('sel-table-mode').addEventListener('change', e => {
+      state.tableMode = e.target.value;
+      updateUI();
+      if (state.activeTab === '2d') render2D();
+    });
+
+    document.getElementById('sel-profile').addEventListener('change', e => {
+      state.profileKey = e.target.value;
+      updateSelectionUI();
+      rebuild3D();
+    });
+
+    document.getElementById('chk-thick').addEventListener('change', e => {
+      state.enhanceThickness = e.target.checked;
+      rebuild3D();
+    });
+
+    document.getElementById('inp-price').addEventListener('input', e => {
+      state.pricePerTube = parseFloat(e.target.value) || 0;
+      updateUI();
+    });
+
+    document.querySelectorAll('.cam-btn').forEach(btn => {
+      btn.addEventListener('click', () => setCameraView(btn.dataset.cam));
+    });
+
+    document.getElementById('btn-2d-face').addEventListener('click', () => {
+      state.mode2D = 'face';
+      document.getElementById('btn-2d-face').classList.add('active');
+      document.getElementById('btn-2d-plan').classList.remove('active');
+      render2D();
+    });
+
+    document.getElementById('btn-2d-plan').addEventListener('click', () => {
+      state.mode2D = 'plan';
+      document.getElementById('btn-2d-plan').classList.add('active');
+      document.getElementById('btn-2d-face').classList.remove('active');
+      render2D();
+    });
+
+    document.getElementById('btn-export-csv').addEventListener('click', exportCSV);
+
+    window.addEventListener('resize', () => {
+      onResize3D();
+      if (state.activeTab === '2d') render2D();
+    });
+
+    // Arranque
+    init3D();
+    refreshAll();
+  </script>
+</body>
+</html>
